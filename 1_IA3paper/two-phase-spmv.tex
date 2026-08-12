@@ -39,7 +39,7 @@
 }
 
 \newif\ifanon
-\anontrue   % <-- flip to \anonfalse for the camera-ready / non-anonymous version
+\anonfalse   % <-- flip to \anonfalse for the camera-ready / non-anonymous version
 
 \def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
     T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
@@ -510,7 +510,11 @@ closing that gap is a natural direction for future work.
 \ifanon
 \else
     \section{Acknowledgements}
-    This work benefitted from discussions with Jon Berry and Kas Gabert at Sandia National Labs, who provided support learning the Tungsten model and insight into the benefit of coprime PE grid dimensions for the cyclic mapping. Additionally, Ilya Sharapov from Cerebras was a valuable resource regarding the 1D collectives and modelling approaches. Lastly, this work is supported by the Department of Energy Computational Science Graduate Fellowship.
+    This work was made possible by Jon Berry and Kas Gabert at Sandia National Laboratories (SNL), who provided support with Tungsten programming and the idea of coprime PE grid dimensions for the cyclic mapping. We thank SNL for providing access to their testbed system, including the WSE, which was used for the evaluations described throughout this work, and we are grateful to Kevin Buterbaugh from SNL for his technical support on the system.
+
+    Additionally, we thank Ilya Sharapov from Cerebras for his insight and advice regarding the WSE and 1D collectives.
+
+    Lastly, this work is supported by the Department of Energy Computational Science Graduate Fellowship.
 \fi
 
 \bibliographystyle{plain}
