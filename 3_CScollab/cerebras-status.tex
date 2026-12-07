@@ -1,0 +1,409 @@
+\documentclass[11pt]{article}
+
+% ---------------------------------------------------------------------------
+% Packages
+% ---------------------------------------------------------------------------
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{mathtools}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{subcaption}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{decorations.pathreplacing}
+\usepackage[most]{tcolorbox}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalize]{cleveref}
+
+\graphicspath{{figures/}{../1_IA3paper/figures/}}
+
+% ---------------------------------------------------------------------------
+% Macros
+% ---------------------------------------------------------------------------
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\question}[1]{\textcolor{blue}{[Q: #1]}}
+
+% Author list: \collaborator{<name>}{<organization>} inside an authorlist.
+% Leave the organization empty to show just the name.
+\newenvironment{authorlist}{%
+    \begin{itemize}[nosep, leftmargin=1.5em, label={\textcolor{black!40}{\textbullet}}]%
+}{\end{itemize}}
+\newcommand{\collaborator}[2]{%
+    \item \textbf{#1}%
+    \if\relax\detokenize{#2}\relax\else
+        \hspace{0.4em}\textcolor{black!40}{\textbar}\hspace{0.4em}%
+        \textcolor{black!65}{\textit{#2}}%
+    \fi}
+
+% Discussion items: a small header per topic, then notes grouped by meeting.
+%   \discussion{<topic>}
+%   \meeting{<date>}
+%   \begin{notes} \item ... \end{notes}
+\newcommand{\discussion}[1]{%
+    \par\bigskip\noindent
+    {\bfseries #1}\par\nopagebreak
+    \vspace{-0.3\baselineskip}\noindent\textcolor{black!25}{\rule{\linewidth}{0.4pt}}\par\nopagebreak}
+\newcommand{\meeting}[1]{%
+    \par\smallskip\noindent
+    {\small\textcolor{black!55}{\textbf{#1}}}\par\nopagebreak}
+\newenvironment{notes}[1][]{%
+    \begin{itemize}[nosep, leftmargin=1.5em, label={\textcolor{black!40}{\textbullet}}, #1]%
+}{\end{itemize}}
+
+% Timeline: one \milestone per row inside a timeline environment.
+%   \milestone{<date / time>}{<what should be done by then>}{<owner>}{<status>}
+%   \task{<another item due on the same date>}{<owner>}{<status>}   (no date shown)
+% Status: \done, \inprog, \planned, \slipped
+\newcommand{\done}{\textcolor{green!50!black}{\textbf{Done}}}
+\newcommand{\inprog}{\textcolor{orange!90!black}{\textbf{In progress}}}
+\newcommand{\planned}{\textcolor{black!55}{Planned}}
+\newcommand{\slipped}{\textcolor{red!70!black}{\textbf{Slipped}}}
+\newcommand{\milestone}[4]{\addlinespace #1 & #2 & #3 & #4 \\}
+\newcommand{\task}[3]{ & #1 & #2 & #3 \\}
+\newenvironment{timeline}{%
+    \par\noindent
+    \renewcommand{\arraystretch}{1.3}%
+    \tabularx{\linewidth}{@{} p{0.12\linewidth} X p{0.16\linewidth} p{0.13\linewidth} @{}}
+        \toprule
+        \textbf{Date} & \textbf{Goal / Deliverable} & \textbf{Assigned} & \textbf{Status} \\
+        \midrule
+}{%
+        \bottomrule
+    \endtabularx
+}
+
+% Performance-model symbols
+\newcommand{\Lhop}{L}
+\newcommand{\Lweave}{L_{\text{weave}}}
+\newcommand{\nnz}{N_{\text{nnz}}}
+\newcommand{\Cbcast}{C_{\text{broadcast}}}
+\newcommand{\Creduce}{C_{\text{reduce}}}
+\newcommand{\Ccomp}{C_{\text{compute}}}
+
+% Callout box for side-by-side model comparisons
+% Code snippets: \begin{tcolorbox}[codebox] \begin{lstlisting} ... \end{lstlisting} \end{tcolorbox}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    keywordstyle=\color{blue!60!black}\bfseries,
+    morekeywords={for,in,if,else,while,return},
+    morecomment=[l]{\#},
+    commentstyle=\color{black!50}\itshape,
+    breaklines=true,
+}
+\tcbset{
+    codebox/.style={
+        enhanced,
+        colback=black!3,
+        colframe=black!20,
+        boxrule=0.4pt,
+        arc=1mm,
+        left=3mm, right=3mm, top=1mm, bottom=1mm,
+        before skip=0.8em, after skip=0.8em,
+    },
+    notebox/.style={
+        enhanced,
+        colback=black!3,
+        colframe=black!60,
+        boxrule=0.6pt,
+        arc=2mm,
+        left=2mm, right=2mm, top=1mm, bottom=1mm,
+        fonttitle=\bfseries
+    }
+}
+
+% ---------------------------------------------------------------------------
+% Front matter
+% ---------------------------------------------------------------------------
+\title{Unstructured SpMV on the Cerebras WSE:\\
+       Project Overview}
+\author{Maya Taylor}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\tableofcontents
+
+% ===========================================================================
+\section{Overview}
+\label{sec:overview}
+I (Maya) am writing this document to get everyone on the same page regarding
+algorithm design, optimizations, and next steps. This is not an exhaustive description but just an attempt to build a simple framework for everyone to understand this work. I anticipate that Luke and Bill might be the most interested in the general outline
+of the algorithm and Ilya and Tomas might want to skim my implementation of the skips/gather/scatter precomputation in \ref{sec:cls} and \ref{sec:skipsimpl} (or just in the code itself).
+
+\subsection{Authors}
+All authors (in no particular order) as of 12/6/26:
+
+\begin{authorlist}
+    \collaborator{Ilya Sharapov}{Cerebras}
+    \collaborator{Tomas Oppelstrup}{Cerebras}
+    \collaborator{Jon Berry}{Sandia}
+    \collaborator{Maya Taylor}{UIUC}
+    \collaborator{Kas Gabert}{Sandia}
+    \collaborator{Luke Olson}{UIUC}
+    \collaborator{William Gropp}{UIUC}
+\end{authorlist}
+
+\subsection{Timeline}
+\label{sec:timeline}
+
+% Add rows in date order. Use \task for extra items under the same date.
+% Goals can also hold short lists:
+%   \milestone{Jan 15}{\begin{itemize}[nosep,leftmargin=*] \item A \item B \end{itemize}}{Maya}{\planned}
+\begin{timeline}
+    \milestone{12/18/26}{Identify all authors}{Maya}{\done}
+    \task{Schedule weekly meetings starting post holidays}{Maya + all}{\inprog}
+    \task{Get Maya a Sandia-sponsored AI account}{Jon}{\planned}
+    \task{Get Maya a copy of Tomas' full-bandwidth approach}{Tomas}{\planned}
+    \milestone{1/8/27}{PCG implementation}{Maya}{\planned}
+    \task{Optimize skips computation}{Maya}{\planned}
+    \milestone{3/25/27}{SC Abstract Deadline}{}{}
+    \milestone{4/1/27}{SC Paper Deadline}{}{}
+    \milestone{5/17/27}{Maya starts at Cerebras internship!}{}{}
+\end{timeline}
+
+\subsection{Current Status Summary}
+
+The unstructured spmv algorithm we're working with was developed by Ilya, Jon, and
+Tomas over the last year or so. Before joining this project, Maya, Luke, and Bill also
+implemented an approach for the same problem (submitted to the SC26 IA3 workshop but
+not accepted). After having spent time with both approaches, I've built a mental model
+in which both approaches are in fact very similar with some key differences that I'll
+outline below. This collaboration will focus on Ilya's approach with perhaps a slight variation based on my version.
+
+\begin{tcolorbox}[notebox, title={As of 12/6/26}, before skip=1em, after skip=1em]
+    \begin{notes}[itemsep=0.4em]
+        \item We have an optimized and performant version of Ilya's code, which uses skips and chunks to overlap communication and computation.
+        \item I have integrated the ``skips'' precomputation, so that it can be performed
+        on-wafer, instead of on the host. I'm waiting for access to a Sandia AI agent
+        to do cycle-level optimization and profiling of this precomputation.
+        \item Tomas has another variant of the code in which he is attempting to saturate
+        all 4 directions of bandwidth (instead of 2 at each phase).
+    \end{notes}
+\end{tcolorbox}
+
+\subsection{Active Discussion Items}
+\label{sec:discussion}
+
+% One \discussion per topic. Under it, a \meeting per meeting (newest last),
+% each followed by a notes list.
+\discussion{Applications of SpMV}
+\meeting{12/2 Meeting}
+\begin{notes}
+    \item Graph BFS (could treat operators as bit operations and potentially run much faster)
+    \item PCG in unstructured graphs: preconditioner is $D = \text{diag}(\text{vdegrees})$
+    \item Maybe take advantage of lower precision? Will fp16 suffice for some PCG use-cases?
+    \item PageRank in a linear system variant (like MDHT)
+\end{notes}
+\discussion{Gordon Bell worthy?}
+\meeting{12/2 Meeting}
+\begin{notes}
+    \item Probably not until at Terabyte scale (might require multi-wafer implementation)
+\end{notes}
+
+\subsection{A Note on AI Usage}
+Besides the explicit mention in \ref{sec:cls} and to make tikz figures, I did not use any AI for this work. While this probably slowed me down, I think it pushed me to
+build a really good understanding of Ilya's code. Moving forward, and once I have access to a Sandia-sponsored subscription, I'll probably use AI heavily to implement and optimize the next steps.
+
+I'll also note that the Cerebras team has reported lots of AI usage during Tungsten development and optimization of the SpMV code.
+% ===========================================================================
+\section{Algorithm}
+\label{sec:algorithm}
+
+\subsection{High Level}
+Break the basic idea down into four components:
+\begin{notes}[itemsep=0.5em, topsep=0.4em]
+    \item \textbf{Layout:} the matrix $A$ and vector $x$ are laid out on the PE grid
+    (dimensions $P_r, P_c$) in a cyclic fashion such that
+    \begin{align*}
+        A[i,j] & \;\mapsto\; \mathrm{PE}\bigl(i \bmod P_r,\ j \bmod P_c\bigr) \\
+        x[j]   & \;\mapsto\; \mathrm{PE}\bigl(...,\ j \bmod P_c\bigr)
+    \end{align*}
+    In theory, any mapping that preserves column and row locality will work, but
+    cyclic seems sufficient for our use case. The elipses in the $x$ mapping are expanded on in Section \ref{sec:vectorplacement}.
+    \item \textbf{Broadcast:} vector elements $x[i]$ are broadcast through PE columns in
+    alignment with the layout.
+    \item \textbf{Compute:} PEs compute local partial products of solution values $y[j]$.
+    \item \textbf{Reduce:} horizontal ``weave'' routing is used to perform a reduction for
+    each $y[j]$.
+\end{notes}
+
+\subsection{Vector Placement Variations}
+\label{sec:vectorplacement}
+Both my original approach and Ilya's algorithm follow the above outline.
+Ilya's algorithm is different in two important ways:
+\begin{itemize}
+    \item PE-local optimizations: this includes skips and chunking which I did not implement, but which could be applied to both algorithms.
+    \item The values of $x$ are initially stored throughout the grid (double-hashed in both grid dimensions) and $y$ values are similarly sent to double hashed locations once computed. In contrast, I had $x$ values stream in directly from the top row (in matrix-order) and $y$ stream out at the left column.
+          The main advantage of Ilya's approach is that the output of one SpMV can quickly be fed into a second SpMV (with the same matrix), which is valuable for a PCG-like algorithm.
+          Perhaps my original approach could also be valuable for a different subset of applications (maybe extension to an SpMM?) but this will need more discussion.
+\end{itemize}
+
+\subsection{Systolic Ordering}
+The vector placement choice determines the order in which vector values are received at each PE.
+In the simple approach (all x values start at the top and stream down), we can choose to send $x$ values in index order.
+If vector values are instead hashed throughout the grid (as in Ilya's approach), they need to be streamed up before broadcasting down, and they will arrive in a different
+order based on the order of the initial hashing. We'll call the arrival ordering the \textbf{systolic ordering}.
+
+\subsection{Skips}
+\label{sec:skipsalg}
+Why is the arrival order important? In this algorithm, we do not communicate vector indices throughout the grid, only values. Each PE is therefore responsible for skipping/storing incoming vector values appropriately, and then correctly matching vector values with non-zeros. Both of these choices require the ability to anticipate the systolic ordering.
+
+Each PE needs to compute:
+\begin{itemize}
+    \item The sequence of elements to skip vs store, which we'll call the `skips'. Without skips, each PE would be forced to store \textit{every} incoming $x$ value, essentially duplicating the vector throughout the row. The 48KB memory constraint on each PE would consequently severly limit the problem size scaling of the algorithm.
+    \item The mapping from each non-zero $a[i,j]$ to the appropriate stored $x$ value. I'll call this mapping the hit index (j\_hit or i\_hit, for x or y elements), but in Ilya's code it is referred to as gather or scatter (for x or y elements).
+\end{itemize}
+
+
+\subsection{Chunks}
+To overlap communication and with useful local work, the incoming vector stream is broken into chunks. During each execution step, a chunk of input is read into a local \textit{window}, and in parallel the previously received window is processed.
+Processing involves pulling out only the relevant elements from the window (the \textbf{hits}) and placing them in a local storage array.
+
+Note: this is really only overlapping communication and pre-computation (not the core fmac of SpMV). Only once all chunks have been processed is the actual computation performed. The compute kernel iterates through the local non-zeros and pulls out the appropriate hit for each $a[i,j]$, which could have arrived in any chunk. One could imagine that it would also be possible to perform compute as chunks arrive (for each chunk, perform all associated partial products). I'm not sure if the Cerebras team already explored this variant and rejected it, or if this is still a potential optimization.
+
+\section{Implementation Details}
+Here I'll outline the details of the implementation assuming that all pre-computation (of skips and local hit lookup) is done on the device. In order to do this efficiently, I made some changes from the original approach written in C (primarily to avoid unnecessary sorting).
+\subsection{Data Layout}
+
+The matrix $A$ is passed to the host-side pre-processor in column-major COO.
+Each non-zero is then assigned to a PE via the hashing function (see \cref{fig:coo-to-pe}):
+
+\begin{tcolorbox}[codebox]
+    \begin{lstlisting}
+for n in NNZs:
+    pe_i = i[n] % P_r
+    pe_j = j[n] % P_c
+    PEs[pe_i, pe_j].a[PEs[pe_i, pe_j].nnz_count] = a[n]
+    PEs[pe_i, pe_j].nnz_count++
+\end{lstlisting}
+\end{tcolorbox}
+
+\begin{figure}[htbp]
+    \centering
+    \input{figures/coo_to_pe.tex}
+    \caption{Distributing $A$ and $x$ over a $2 \times 3$ PE grid.
+        (a) An $11 \times 11$ sample matrix with $x$ above its columns. Shaded cells hash to
+        PE $(1,1)$ and its nonzeros are highlighted in blue; the entries of $x$ it stores
+        ($x_k$ with $k \bmod P_r = 1$, $k \bmod P_c = 1$) are highlighted in orange.
+        (b) The column-major COO arrays, with PE $(1,1)$'s entries highlighted.
+        (c) What PE $(1,1)$ stores: its nonzeros in column-major order, indexed
+        $0, \dots, \texttt{nnz\_count}-1$, and its entries of $x$ in index order, indexed
+        $0, \dots, \texttt{v\_count}-1$.}
+    \label{fig:coo-to-pe}
+\end{figure}
+
+The input vector $x$ is similarly hashed to each PE:
+\begin{tcolorbox}[codebox]
+    \begin{lstlisting}
+for idx, val in X:
+    pe_i = idx % P_r
+    pe_j = idx % P_c
+    PEs[pe_i, pe_j].x[PEs[pe_i, pe_j].v_count] = val
+    PEs[pe_i, pe_j].v_count++
+\end{lstlisting}
+\end{tcolorbox}
+
+The compute kernel on each PE is then written roughly as follows, where the two \textit{lookup} functions are placeholders. They are made complicated by (1) the order in which vector values are communicated and (2) the compressed format in which they are stored (see \ref{sec:skipsalg}).
+\begin{tcolorbox}[codebox]
+    \begin{lstlisting}
+for n in range(nnz_count):
+    partial = a[n] * lookup_x(j[n])
+    lookup_y(i[n]) += partial
+\end{lstlisting}
+\end{tcolorbox}
+
+\subsection{Systolic Broadcast}
+In phase one of the algorithm, all PEs `drain' their values upward. Once they reach the top PE, $x$ values turn around and broadcast through the PE column. The ``drain'' is implemented such that the PEs drain from top down, and each PE sends its x values sequentially. Under these criteria and the cyclic hashed layout, we can compute the systolic ordering as follows (see \cref{fig:systolic-stream}):
+\begin{tcolorbox}[codebox]
+    \begin{lstlisting}
+function systolic_index(x_idx):
+    pe_i = x_idx % P_r
+    pos_on_pe = x_idx / (P_r * P_c)
+
+    sys_idx =  pe_i * xcount_per_pe + pos_on_pe
+    return sys_idx
+\end{lstlisting}
+\end{tcolorbox}
+
+\subsection{Compact Local Storage}
+\label{sec:cls}
+% Text on the left, Figure 2 on the right (side-by-side columns rather than
+% wrapfig, which can't wrap around lists).
+\noindent
+\begin{minipage}[t]{0.63\textwidth}
+    \vspace{0pt}
+    \setlength{\parindent}{1.5em}
+    \noindent
+    Before we discuss skips, lets talk about the `lookup' placeholders introduced above. Focusing solely on $x$ for the moment, assume that the systolic broadcast has been parsed in such a way that each PE now owns a `compact' array of only the $x$ values it will need, still in systolic order (the construction of such a compact array is discussed in \ref{sec:skipsimpl}). See Figure \ref{fig:systolic-stream} for an example.
+
+    In order to now perform the lookup of the appropriate hit value for each nonzero, we require a mapping from the global systolic indices to the compact local hits index. I'll call this mapping `j\_hit' but Ilya referred to it as the `scatter' array. In Tungsten, this is computed via a bitonic sort function dense\_rank() and outlined as followed.
+    \begin{enumerate}
+        \item Sort `j\_sys' by value. The sorting algorithm came from some other work I did with Claude Opus to generate a performant local sorting algorithm in Tungsten.
+        \item Assign each \emph{unique} systolic index a rank, which indicates its local ordering.
+        \item This rank is the compact systolic index into the local hits array.
+    \end{enumerate}
+\end{minipage}%
+\hfill
+\begin{minipage}[t]{0.33\textwidth}
+    \vspace{0pt}
+    \centering
+    \scalebox{0.75}{\input{figures/systolic_stream.tex}}
+    \captionsetup{font=small}
+    \captionof{figure}{The $x$ stream arriving at PE $(1,1)$ (same setup as \cref{fig:coo-to-pe}),
+        in systolic order. Orange values are hits, kept in the compact \texttt{hits} vector;
+        \texttt{j\_sys} indexes the stream and \texttt{j\_hit} indexes \texttt{hits}.}
+    \label{fig:systolic-stream}
+\end{minipage}
+
+\vspace{1.5em}
+\noindent
+I initially considered a sorting-free approach to this problem, which involved a prefix sum of length($x$). This approach however has intolerable O(N) memory requirements and was also slower than the bitonic sort in most cases.
+
+\subsection{Skips}
+\label{sec:skipsimpl}
+During the broadcast phase, each PE wants to store only the `hits' from the stream, and therefore needs to compute an array of `skips', which denote how many values to skip in between every hit. Once \texttt{j\_sys} and \texttt{j\_hit} have been computed, they can be used to compute the skips as follows, without any further sorting necessary:
+
+\begin{tcolorbox}[codebox]
+    \begin{lstlisting}
+for j in range(nnz_count):
+    # Ideally, this loop would iterate only over the unique j_hit/j_sys
+    # values, but this isn't implemented yet. As is, there's likely
+    # duplicate work here.
+    u = j_hit[j]
+    skips_prefix[u] = j_sys[j] - u
+for u in range(unique_hits):ß
+    skip[u] = skips_prefix[u+1] - skips_prefix[u]
+\end{lstlisting}
+\end{tcolorbox}
+
+\subsection{Horizontal Reduce}
+The above ideas all apply similarly to the reduce. The two differences are that (1) the systolic indices of $y$ are computed in reverse order, because PEs contribute to the reduce from right to left, in inverse order of the layout, and (2) the reduce routing pattern is not a broadcast but a weave, or chain, where each PE reads in the current value, contributes a partial product (if the value is a hit), and then sends out the result.
+% ===========================================================================
+\section{Performance Model}
+\label{sec:model}
+Included here mostly for the sake of completeness, the performance (in cycle count) can be modeled as the sum of the below three components:
+
+\begin{align*}
+    \Cbcast  & = \frac{N}{P} + \Lhop \cdot P   \\[0.6em]
+    \Creduce & = \frac{N}{P} + \Lweave \cdot P \\[0.6em]
+    \Ccomp   & = \nnz
+\end{align*}
+
+where $\Lhop = 2$, $\Lweave = 9$, and $\nnz$ refers to the number of non-zeros per PE. My intuition is that we're not actually getting a single cycle per non-zero but this is a sufficient approximation (given that the 32-bit fmac capabilities are 1 op per cycle). It would probably be a valuable next step to time exactly how many cycles per non-zero we achieve in the compute kernel.
+
+
+% ---------------------------------------------------------------------------
+% Uncomment once the first \cite is added (bibtex errors with no citations).
+% \bibliographystyle{plain}
+% \bibliography{../1_IA3paper/references}
+
+\end{document}

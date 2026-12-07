@@ -1,0 +1,5 @@
+# Keep build byproducts (.aux, .log, .fls, .out, .toc, ...) in .tmp/;
+# only the PDF lands next to the .tex.
+$pdf_mode = 1;
+$aux_dir  = '.tmp';
+$out_dir  = '.';
